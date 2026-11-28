@@ -70,6 +70,9 @@ def write_cache_metadata(cache_dir: str, node_id: str, sess: dict):
         "num_frames": sess["num_frames"],
         "created_at": existing.get("created_at", now),
         "updated_at": now,
+        "is_snapshot": bool(existing.get("is_snapshot", False)),
+        "label": existing.get("label", ""),
+        "locked": bool(existing.get("locked", False)),
     }
     with open(metadata_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
@@ -579,6 +582,7 @@ def register_routes():
                     "video_hash": metadata.get("video_hash", cache_id[6:] if cache_id.startswith("video_") else cache_id),
                     "label": metadata.get("label", ""),
                     "is_snapshot": bool(metadata.get("is_snapshot", False)),
+                    "locked": bool(metadata.get("locked", False)),
                     "source_node_id": metadata.get("source_node_id", ""),
                     "width": metadata.get("width"),
                     "height": metadata.get("height"),
@@ -690,6 +694,62 @@ def register_routes():
         except Exception as e:
             return web.json_response({"success": False, "error": str(e)}, status=500)
 
+    async def set_mask_cache_lock(request):
+        try:
+            data = await request.json()
+            cache_id = str(data.get("cache_id", ""))
+            cache_dir = resolve_cache_directory(cache_id)
+            if not cache_dir:
+                return web.json_response({"success": False, "error": "Saved cache not found"}, status=404)
+            metadata = read_cache_metadata(cache_dir)
+            metadata["locked"] = bool(data.get("locked", False))
+            with open(os.path.join(cache_dir, "metadata.json"), "w", encoding="utf-8") as f:
+                json.dump(metadata, f, ensure_ascii=False, indent=2)
+            return web.json_response({"success": True, "locked": metadata["locked"]})
+        except Exception as e:
+            return web.json_response({"success": False, "error": str(e)}, status=500)
+
+    async def clear_unlocked_mask_caches(request):
+        try:
+            root = get_cache_root()
+            active_dirs = {
+                os.path.normcase(os.path.abspath(sess["disk_cache_dir"])): (node_id, sess)
+                for node_id, sess in sessions.items() if sess.get("disk_cache_dir")
+            }
+            deleted_count = 0
+            locked_count = 0
+            cleared_active_node_ids = []
+            for cache_id in os.listdir(root):
+                cache_dir = os.path.join(root, cache_id)
+                if not os.path.isdir(cache_dir):
+                    continue
+                metadata = read_cache_metadata(cache_dir)
+                frames = cache_frame_indices(cache_dir)
+                if not metadata and not frames:
+                    continue
+                if metadata.get("locked", False):
+                    locked_count += 1
+                    continue
+
+                active_entry = active_dirs.get(os.path.normcase(os.path.abspath(cache_dir)))
+                if active_entry:
+                    node_id, active_sess = active_entry
+                    active_sess["masks"] = active_sess["original_masks"].clone()
+                    active_sess["edited_indices"].clear()
+                    active_sess["version"] = active_sess.get("version", 0) + 1
+                    cleared_active_node_ids.append(str(node_id))
+                shutil.rmtree(cache_dir)
+                deleted_count += 1
+
+            return web.json_response({
+                "success": True,
+                "deleted_count": deleted_count,
+                "locked_count": locked_count,
+                "cleared_active_node_ids": cleared_active_node_ids,
+            })
+        except Exception as e:
+            return web.json_response({"success": False, "error": str(e)}, status=500)
+
     # Register both standard and /api prefixed routes
     for prefix in ["", "/api"]:
         routes.get(f"{prefix}/video_mask_editor/session")(get_session)
@@ -707,3 +767,5 @@ def register_routes():
         routes.post(f"{prefix}/video_mask_editor/save_mask_snapshot")(save_mask_snapshot)
         routes.post(f"{prefix}/video_mask_editor/apply_mask_cache")(apply_mask_cache)
         routes.post(f"{prefix}/video_mask_editor/delete_mask_cache")(delete_mask_cache)
+        routes.post(f"{prefix}/video_mask_editor/set_mask_cache_lock")(set_mask_cache_lock)
+        routes.post(f"{prefix}/video_mask_editor/clear_unlocked_mask_caches")(clear_unlocked_mask_caches)
