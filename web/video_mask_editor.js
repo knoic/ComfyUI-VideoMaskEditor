@@ -28,6 +28,8 @@ class VideoMaskEditorDialog {
         this.eraserSize = 30;
         this.maskOpacity = 0.55;
         this.maskColor = "#00f0ff"; // default cyan
+        this.maskHue = 184;
+        this.maskBrightness = 50;
         this.viewMode = "overlay"; // "overlay", "mask", "video"
         
         // Pan & Zoom
@@ -205,6 +207,12 @@ class VideoMaskEditorDialog {
         this.maskCanvas.style.cssText = "position: absolute; top: 0; left: 0;";
         this.canvasContainer.appendChild(this.maskCanvas);
         this.maskCtx = this.maskCanvas.getContext("2d", { willReadFrequently: true });
+
+        this.maskDisplayCanvas = document.createElement("canvas");
+        this.maskDisplayCanvas.style.cssText = "position: absolute; top: 0; left: 0; pointer-events: none;";
+        this.canvasContainer.appendChild(this.maskDisplayCanvas);
+        this.maskDisplayCtx = this.maskDisplayCanvas.getContext("2d", { willReadFrequently: true });
+        this.maskColorSampler = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
         
         // Cursor preview overlay
         this.cursorCircle = document.createElement("div");
@@ -352,16 +360,6 @@ class VideoMaskEditorDialog {
         `;
         settingsGroup.appendChild(sizeRow);
         
-        // Mask opacity slider
-        const opacityRow = document.createElement("div");
-        opacityRow.innerHTML = `
-            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-                <span>遮罩透明度:</span><span id="vme-opacity-val">${Math.round(this.maskOpacity * 100)}%</span>
-            </div>
-            <input type="range" id="vme-opacity-slider" min="10" max="100" value="${Math.round(this.maskOpacity * 100)}" style="width:100%;">
-        `;
-        settingsGroup.appendChild(opacityRow);
-
         const wandRow = document.createElement("div");
         wandRow.style.cssText = "display: flex; flex-direction: column; gap: 5px; padding: 7px; background: #16191f; border-radius: 5px;";
         wandRow.innerHTML = `
@@ -376,29 +374,37 @@ class VideoMaskEditorDialog {
         `;
         settingsGroup.appendChild(wandRow);
         
-        // Mask color choices
+        // Mask color controls
         const colorRow = document.createElement("div");
-        colorRow.innerHTML = `<div style="margin-bottom: 4px;">遮罩颜色:</div>`;
-        const colorContainer = document.createElement("div");
-        colorContainer.style.cssText = "display: flex; gap: 6px;";
-        const colors = ["#00f0ff", "#ff3366", "#00ff66", "#ffd700", "#d000ff"];
-        colors.forEach(c => {
-            const dot = document.createElement("div");
-            dot.style.cssText = `
-                width: 22px; height: 22px; border-radius: 50%; background: ${c};
-                cursor: pointer; border: 2px solid ${c === this.maskColor ? '#fff' : 'transparent'};
-                box-sizing: border-box; transition: transform 0.1s;
-            `;
-            dot.onclick = () => {
-                this.maskColor = c;
-                colorContainer.querySelectorAll("div").forEach(d => d.style.borderColor = "transparent");
-                dot.style.borderColor = "#fff";
-                this.render();
-            };
-            colorContainer.appendChild(dot);
-        });
-        colorRow.appendChild(colorContainer);
+        colorRow.innerHTML = `
+            <button id="vme-color-toggle" type="button" style="width:100%;height:28px;background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">
+                <span>更改颜色</span><span id="vme-color-preview" style="width:16px;height:16px;border-radius:50%;background:${this.maskColor};border:1px solid #8b949e;"></span>
+            </button>
+            <div id="vme-color-controls" style="display:none;flex-direction:column;gap:6px;padding:7px;background:#16191f;border-radius:5px;margin-top:5px;">
+                <label style="display:flex;justify-content:space-between;">颜色明度 <span id="vme-brightness-value">${this.maskBrightness}%</span></label>
+                <input type="range" class="vme-color-slider" id="vme-brightness-slider" min="0" max="100" value="${this.maskBrightness}" style="--slider-track:linear-gradient(to right,#000,hsl(${this.maskHue},100%,50%) 50%,#fff);">
+                <label style="display:flex;justify-content:space-between;">颜色 <span id="vme-hue-value">${this.maskHue}°</span></label>
+                <input type="range" class="vme-color-slider" id="vme-hue-slider" min="0" max="360" value="${this.maskHue}" style="--slider-track:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);">
+            </div>
+            <style>
+                .vme-color-slider { -webkit-appearance:none; appearance:none; width:100%; height:18px; margin:0; background:transparent; cursor:pointer; }
+                .vme-color-slider::-webkit-slider-runnable-track { height:8px; border-radius:5px; background:var(--slider-track); }
+                .vme-color-slider::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; margin-top:-3px; border:2px solid #fff; border-radius:50%; background:#30363d; box-shadow:0 0 2px #000; }
+                .vme-color-slider::-moz-range-track { height:8px; border-radius:5px; background:var(--slider-track); }
+                .vme-color-slider::-moz-range-thumb { width:10px; height:10px; border:2px solid #fff; border-radius:50%; background:#30363d; box-shadow:0 0 2px #000; }
+            </style>
+        `;
         settingsGroup.appendChild(colorRow);
+
+        // Opacity remains below the color controls.
+        const opacityRow = document.createElement("div");
+        opacityRow.innerHTML = `
+            <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                <span>遮罩透明度:</span><span id="vme-opacity-val">${Math.round(this.maskOpacity * 100)}%</span>
+            </div>
+            <input type="range" id="vme-opacity-slider" min="10" max="100" value="${Math.round(this.maskOpacity * 100)}" style="width:100%;">
+        `;
+        settingsGroup.appendChild(opacityRow);
         
         // View mode selector
         const viewRow = document.createElement("div");
@@ -449,6 +455,30 @@ class VideoMaskEditorDialog {
             this.maskOpacity = v / 100.0;
             opacityRow.querySelector("#vme-opacity-val").textContent = `${v}%`;
             this.render();
+        };
+
+        const colorControls = colorRow.querySelector("#vme-color-controls");
+        colorRow.querySelector("#vme-color-toggle").onclick = () => {
+            colorControls.style.display = colorControls.style.display === "none" ? "flex" : "none";
+        };
+        const updateMaskColor = () => {
+            this.maskColor = `hsl(${this.maskHue}, 100%, ${this.maskBrightness}%)`;
+            colorRow.querySelector("#vme-color-preview").style.background = this.maskColor;
+            colorRow.querySelector("#vme-brightness-slider").style.setProperty(
+                "--slider-track",
+                `linear-gradient(to right, #000, hsl(${this.maskHue}, 100%, 50%) 50%, #fff)`
+            );
+            this.render();
+        };
+        colorRow.querySelector("#vme-brightness-slider").oninput = (e) => {
+            this.maskBrightness = parseInt(e.target.value);
+            colorRow.querySelector("#vme-brightness-value").textContent = `${this.maskBrightness}%`;
+            updateMaskColor();
+        };
+        colorRow.querySelector("#vme-hue-slider").oninput = (e) => {
+            this.maskHue = parseInt(e.target.value);
+            colorRow.querySelector("#vme-hue-value").textContent = `${this.maskHue}°`;
+            updateMaskColor();
         };
 
         wandRow.querySelector("#vme-wand-tolerance").oninput = (e) => {
@@ -504,8 +534,15 @@ class VideoMaskEditorDialog {
             box-shadow:0 18px 50px rgba(0,0,0,.7); overflow:hidden;
         `;
         const title = document.createElement("div");
-        title.style.cssText = "padding:14px 16px;border-bottom:1px solid #30363d;font-size:15px;font-weight:600;color:#e6edf3;";
-        title.textContent = "🗃️ 已保存遮罩缓存";
+        title.style.cssText = "padding:10px 16px;border-bottom:1px solid #30363d;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e6edf3;";
+        const titleText = document.createElement("span");
+        titleText.style.cssText = "font-size:15px;font-weight:600;";
+        titleText.textContent = "🗃️ 已保存遮罩缓存";
+        const clearButton = document.createElement("button");
+        clearButton.textContent = "清空未锁定";
+        clearButton.title = "清空所有未锁定的遮罩缓存，锁定项目会保留";
+        clearButton.style.cssText = "background:#3d1818;color:#f85149;border:1px solid #da3633;border-radius:5px;padding:5px 10px;cursor:pointer;white-space:nowrap;";
+        title.append(titleText, clearButton);
         const content = document.createElement("div");
         content.style.cssText = "padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;";
         const footer = document.createElement("div");
@@ -559,16 +596,48 @@ class VideoMaskEditorDialog {
                     row.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px;background:#1b1f27;border:1px solid #30363d;border-radius:6px;";
                     const details = document.createElement("div");
                     details.style.cssText = "flex:1;min-width:0;";
+                    const nameRow = document.createElement("div");
+                    nameRow.style.cssText = "display:flex;align-items:center;gap:6px;min-width:0;";
                     const name = document.createElement("div");
-                    name.style.cssText = "font-weight:600;color:#e6edf3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+                    name.style.cssText = "flex:0 1 auto;min-width:0;font-weight:600;color:#e6edf3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
                     name.textContent = cache.label || `${cache.is_snapshot ? "独立快照" : "视频缓存"} ${String(cache.video_hash).slice(0, 16)}`;
+                    const lockLabel = document.createElement("label");
+                    lockLabel.style.cssText = "display:inline-flex;align-items:center;gap:3px;flex:none;color:#c9d1d9;font-size:12px;cursor:pointer;";
+                    const lockToggle = document.createElement("input");
+                    lockToggle.type = "checkbox";
+                    lockToggle.checked = Boolean(cache.locked);
+                    lockToggle.style.cssText = "margin:0;accent-color:#d29922;cursor:pointer;";
+                    const lockIcon = document.createElement("span");
+                    lockIcon.textContent = cache.locked ? "🔒" : "🔓";
+                    lockLabel.title = cache.locked ? "已锁定，批量清空时会保留" : "锁定后，批量清空时会保留此遮罩";
+                    lockLabel.append(lockToggle, lockIcon);
+                    lockToggle.onchange = async () => {
+                        lockToggle.disabled = true;
+                        try {
+                            const response = await fetch(getApiURL("/video_mask_editor/set_mask_cache_lock"), {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ cache_id: cache.id, locked: lockToggle.checked })
+                            });
+                            const result = await response.json();
+                            if (!result.success) throw new Error(result.error || "更新锁定状态失败");
+                            cache.locked = lockToggle.checked;
+                            lockIcon.textContent = cache.locked ? "🔒" : "🔓";
+                            await refresh();
+                        } catch (error) {
+                            lockToggle.checked = Boolean(cache.locked);
+                            lockToggle.disabled = false;
+                            alert(`更新遮罩锁定状态失败：${error.message}`);
+                        }
+                    };
+                    nameRow.append(name, lockLabel);
                     const meta = document.createElement("div");
                     meta.style.cssText = "font-size:11px;color:#8b949e;margin-top:3px;";
                     const size = cache.width && cache.height ? `${cache.width}×${cache.height}` : "未知分辨率";
                     const time = cache.updated_at ? new Date(cache.updated_at * 1000).toLocaleString() : "未知时间";
                     const sourceNode = cache.source_node_id ? `节点 ${cache.source_node_id} · ` : "";
                     meta.textContent = `${sourceNode}${cache.edited_count} 个已编辑帧 · ${size} · ${time}`;
-                    details.append(name, meta);
+                    details.append(nameRow, meta);
 
                     const apply = document.createElement("button");
                     apply.textContent = "应用到当前";
@@ -621,6 +690,33 @@ class VideoMaskEditorDialog {
                 });
             } catch (error) {
                 showError(error.message);
+            }
+        };
+        clearButton.onclick = async () => {
+            if (!confirm("确定清空所有未锁定的遮罩缓存吗？已锁定的遮罩会保留，此操作不可撤销。")) return;
+            clearButton.disabled = true;
+            clearButton.textContent = "清空中…";
+            try {
+                const response = await fetch(getApiURL("/video_mask_editor/clear_unlocked_mask_caches"), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({})
+                });
+                const result = await response.json();
+                if (!result.success) throw new Error(result.error || "清空失败");
+                if ((result.cleared_active_node_ids || []).includes(String(this.nodeId))) {
+                    this.editedIndices = new Set();
+                    this.maskCanvasCache.clear();
+                    this.updateTrackStrip();
+                    await this.loadCurrentFrame();
+                }
+                alert(`已清空 ${result.deleted_count} 个遮罩缓存，保留 ${result.locked_count} 个已锁定缓存。`);
+                await refresh();
+            } catch (error) {
+                alert(`清空遮罩缓存失败：${error.message}`);
+            } finally {
+                clearButton.disabled = false;
+                clearButton.textContent = "清空未锁定";
             }
         };
         snapshotButton.onclick = async () => {
@@ -1480,7 +1576,7 @@ class VideoMaskEditorDialog {
         window.addEventListener("keydown", (e) => {
             if (!this.backdrop || this.backdrop.style.display !== "flex") return;
             if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-            
+
             if (e.key === "x" || e.key === "X") {
                 // Ignore keyboard auto-repeat so a held key performs one switch.
                 if (!e.repeat) {
@@ -1516,6 +1612,7 @@ class VideoMaskEditorDialog {
                 }
             }
         });
+
     }
     
     async open(nodeId) {
@@ -1563,6 +1660,8 @@ class VideoMaskEditorDialog {
             this.videoCanvas.height = this.height;
             this.maskCanvas.width = this.width;
             this.maskCanvas.height = this.height;
+            this.maskDisplayCanvas.width = this.width;
+            this.maskDisplayCanvas.height = this.height;
             this.operationCanvas.width = this.width;
             this.operationCanvas.height = this.height;
             this.canvasContainer.style.width = `${this.width}px`;
@@ -1780,20 +1879,37 @@ class VideoMaskEditorDialog {
     
     render() {
         if (!this.videoCanvas || !this.maskCanvas) return;
+
+        if (this.maskDisplayCtx && this.maskCanvas.width && this.maskCanvas.height) {
+            const source = this.maskCtx.getImageData(0, 0, this.width, this.height);
+            const tinted = this.maskDisplayCtx.createImageData(this.width, this.height);
+            this.maskColorSampler.fillStyle = this.maskColor;
+            this.maskColorSampler.fillRect(0, 0, 1, 1);
+            const rgb = this.maskColorSampler.getImageData(0, 0, 1, 1).data;
+            for (let i = 0; i < source.data.length; i += 4) {
+                tinted.data[i] = rgb[0];
+                tinted.data[i + 1] = rgb[1];
+                tinted.data[i + 2] = rgb[2];
+                tinted.data[i + 3] = source.data[i + 3];
+            }
+            this.maskDisplayCtx.putImageData(tinted, 0, 0);
+        }
         
         if (this.viewMode === "video") {
             this.videoCanvas.style.display = "block";
             this.maskCanvas.style.display = "none";
+            this.maskDisplayCanvas.style.display = "none";
         } else if (this.viewMode === "mask") {
             this.videoCanvas.style.display = "none";
             this.maskCanvas.style.display = "block";
+            this.maskDisplayCanvas.style.display = "none";
             this.maskCanvas.style.opacity = "1.0";
             this.maskCanvas.style.filter = "none";
         } else { // "overlay"
             this.videoCanvas.style.display = "block";
-            this.maskCanvas.style.display = "block";
-            this.maskCanvas.style.opacity = this.maskOpacity.toString();
-            this.maskCanvas.style.filter = `drop-shadow(0 0 0 ${this.maskColor})`;
+            this.maskCanvas.style.display = "none";
+            this.maskDisplayCanvas.style.display = "block";
+            this.maskDisplayCanvas.style.opacity = this.maskOpacity.toString();
         }
     }
     
