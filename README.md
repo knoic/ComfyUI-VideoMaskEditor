@@ -135,8 +135,10 @@ Manual mask edits are automatically stored in `ComfyUI/output/video_mask_editor_
 - **Save as Independent Cache**: Creates a named snapshot of all currently edited frames. Later edits will not overwrite that snapshot.
 - **Apply to Current**: Applies the saved edited frames to the current video at matching frame indices. Masks are resized automatically when needed.
 - **Delete**: Permanently removes the selected cache directory. This action cannot be undone.
+- **Lock**: Mark a cache with the lock checkbox after its name so bulk clearing preserves it.
+- **Clear Unlocked**: The button in the top-right clears all unlocked caches; locked caches are kept. Active unlocked caches are reset to their original masks.
 
-> Note: Automatic caches are isolated by both node ID and video fingerprint, so nodes editing different objects in the same video do not share edits. `reset_cache=True` and **Reset All Frames** clear only the current node/video cache. Independent snapshots remain intact. Active caches cannot be deleted from the library; use **Reset All Frames** to clear their edits. Older shared video caches remain available for manual import through **Apply to Current**.
+> Note: Automatic caches are isolated by both node ID and video fingerprint, so nodes editing different objects in the same video do not share edits. `reset_cache=True` and **Reset All Frames** clear only the current node/video cache. Independent snapshots remain intact unless you use **Clear Unlocked**. Deleting an active cache individually is blocked; bulk clearing resets active unlocked caches to their original masks. Older shared video caches remain available for manual import through **Apply to Current**.
 
 ---
 
@@ -241,8 +243,10 @@ Manual mask edits are automatically stored in `ComfyUI/output/video_mask_editor_
 - **另存为独立缓存**：为当前已编辑帧创建一份不会被后续编辑覆盖的快照；可命名，适合在尝试不同修补方案前备份。
 - **应用到当前**：将所选缓存中的已编辑帧覆盖到当前视频的同索引帧；不同分辨率会自动缩放。
 - **删除**：永久删除所选缓存目录，无法撤销。
+- **锁定**：勾选名称旁的锁图标，批量清空时会保留该遮罩。
+- **清空未锁定**：管理窗口右上角的按钮会清空所有未锁定缓存；已锁定缓存保留。正在使用的未锁定缓存会重置为原始遮罩。
 
-> 注意：自动缓存按“节点 ID + 视频指纹”隔离，同一视频中编辑不同对象的节点不会串用遮罩。`reset_cache=True` 或“重置所有帧”只会清空当前节点、当前视频的自动缓存；通过“另存为独立缓存”创建的快照不会受影响。正在使用的缓存不能从库中直接删除，请使用“重置所有帧”清除其编辑。旧版共享视频缓存仍可通过“应用到当前”手动导入。
+> 注意：自动缓存按“节点 ID + 视频指纹”隔离，同一视频中编辑不同对象的节点不会串用遮罩。`reset_cache=True` 或“重置所有帧”只会清空当前节点、当前视频的自动缓存；通过“另存为独立缓存”创建的快照不会受影响，除非使用“清空未锁定”。单独删除正在使用的缓存会被阻止；批量清空时，未锁定的活动缓存会重置为原始遮罩。旧版共享视频缓存仍可通过“应用到当前”手动导入。
 
 ---
 
